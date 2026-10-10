@@ -6,6 +6,7 @@
     <SupportedOSPlatformVersion>10.0.22000.0</SupportedOSPlatformVersion>
     <UseWinUI>true</UseWinUI>
     <WindowsPackageType>None</WindowsPackageType>
+    <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>false</SelfContained>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
@@ -30,4 +31,23 @@
   <ItemGroup><EmbeddedResource Include="Assets/halo.png" /></ItemGroup><ItemGroup Condition="'$(Configuration)' == 'Debug'">
     <Compile Include="../../tests/MouseNavigator.DesktopSmoke/SmokeScenario.cs" Link="Diagnostics/SmokeScenario.cs"/>
   </ItemGroup>
+  <!-- App resources are required even when publishing without an MSIX package. -->
+  <Target Name="IncludeApplicationXamlResourcesInPublish" BeforeTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <_ApplicationPri Include="$(TargetDir)resources.pri" Condition="Exists('$(TargetDir)resources.pri')" />
+      <_ApplicationPri Include="$(TargetDir)$(AssemblyName).pri" Condition="Exists('$(TargetDir)$(AssemblyName).pri')" />
+      <_ApplicationXbf Include="$(TargetDir)**/*.xbf" Exclude="$(TargetDir)publish/**;$(PublishDir)**" />
+    </ItemGroup>
+    <Error Condition="'@(_ApplicationPri)' == ''" Text="Application PRI is missing; the published app cannot load its XAML resources." />
+    <ItemGroup>
+      <ResolvedFileToPublish Include="@(_ApplicationPri)">
+        <RelativePath>%(Filename)%(Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+      <ResolvedFileToPublish Include="@(_ApplicationXbf)">
+        <RelativePath>%(RecursiveDir)%(Filename)%(Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
 </Project>
