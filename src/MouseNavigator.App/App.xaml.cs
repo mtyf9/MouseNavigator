@@ -37,7 +37,7 @@ public partial class App : Application
         if (!first) { if(!Environment.GetCommandLineArgs().Contains("--startup"))MouseNavigator.Windows.TrayIcon.RequestShow();instance.Dispose(); Exit(); return; }
         window = new MainWindow();
         window.Closed += (_, _) => { instance.ReleaseMutex(); instance.Dispose(); };
-        if(Environment.GetCommandLineArgs().Contains("--startup")&&window.CanHideToTray)window.AppWindow.Hide();
+        if(PackageIntegration.IsBackgroundStartup&&window.CanHideToTray)window.AppWindow.Hide();
         else window.Activate();
 #if DEBUG
         if (smoke >= 0 && smoke + 1 < arguments.Length)

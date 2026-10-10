@@ -9,6 +9,7 @@ public sealed partial class MainWindow
 {
     private TrayIcon? tray;
     private StartupRegistration? startup;
+    private global::Windows.ApplicationModel.StartupTask? packagedStartup;
     private bool startupLoading=true, homeOperation;
     internal bool CanHideToTray => tray?.Registered==true;
     private void InitializeDesktopIntegration()
@@ -24,30 +25,52 @@ public sealed partial class MainWindow
         }
         catch(Exception ex){ShowHomeStatus("托盘初始化失败","关闭窗口将退出程序。"+ex.Message,InfoBarSeverity.Warning);}
     }
-    private void RefreshStartupState()
+    private void RefreshStartupState()=>_=RefreshStartupStateAsync();
+    private async Task RefreshStartupStateAsync()
     {
         if(StartupSwitch is null)return;
         startupLoading=true;
         try
         {
-            startup??=new(Environment.ProcessPath??throw new InvalidOperationException("无法确定程序路径。"));
-            StartupSwitch.IsOn=startup.Enabled;StartupSwitch.IsEnabled=true;
+            if(PackageIntegration.HasIdentity)
+            {
+                packagedStartup??=await global::Windows.ApplicationModel.StartupTask.GetAsync(PackageIntegration.StartupTaskId);
+                StartupSwitch.IsOn=packagedStartup.State==global::Windows.ApplicationModel.StartupTaskState.Enabled;
+                StartupSwitch.IsEnabled=packagedStartup.State!=global::Windows.ApplicationModel.StartupTaskState.DisabledByPolicy;
+            }
+            else
+            {
+                startup??=new(Environment.ProcessPath??throw new InvalidOperationException("无法确定程序路径。"));
+                StartupSwitch.IsOn=startup.Enabled;StartupSwitch.IsEnabled=true;
+            }
             StartupHint.Text=StartupSwitch.IsOn?"已设置：登录 Windows 后驻留托盘。":"登录 Windows 后自动运行，启动后驻留托盘。";
         }
         catch(Exception ex){StartupSwitch.IsEnabled=false;StartupHint.Text="无法读取开机启动设置："+ex.Message;}
         finally{startupLoading=false;if(tray is not null){tray.StartupEnabled=StartupSwitch.IsOn;tray.CanChangeStartup=StartupSwitch.IsEnabled;}}
     }
-    private void StartupSwitch_Toggled(object sender,RoutedEventArgs e)
+    private async void StartupSwitch_Toggled(object sender,RoutedEventArgs e)
     {
-        if(startupLoading||startup is null)return;
+        if(startupLoading)return;
         try
         {
-            startup.SetEnabled(StartupSwitch.IsOn);if(tray is not null)tray.StartupEnabled=StartupSwitch.IsOn;
+            if(PackageIntegration.HasIdentity)
+            {
+                packagedStartup??=await global::Windows.ApplicationModel.StartupTask.GetAsync(PackageIntegration.StartupTaskId);
+                if(StartupSwitch.IsOn)
+                {
+                    var state=await packagedStartup.RequestEnableAsync();
+                    if(state!=global::Windows.ApplicationModel.StartupTaskState.Enabled)
+                        throw new InvalidOperationException("请在 Windows 设置 → 应用 → 启动中允许 MouseNavigator 开机启动。");
+                }
+                else packagedStartup.Disable();
+            }
+            else startup!.SetEnabled(StartupSwitch.IsOn);
+            if(tray is not null)tray.StartupEnabled=StartupSwitch.IsOn;
             StartupHint.Text=StartupSwitch.IsOn?"已设置：登录 Windows 后驻留托盘。":"已关闭开机启动。";
         }
         catch(Exception ex){RefreshStartupState();ShowHomeStatus("开机启动设置失败",ex.Message,InfoBarSeverity.Error);}
     }
-    private void HandleTrayCommand(TrayCommand command)
+    private async void HandleTrayCommand(TrayCommand command)
     {
         switch(command)
         {
@@ -56,7 +79,7 @@ public sealed partial class MainWindow
                 if(EnabledSwitch.IsEnabled)EnabledSwitch.IsOn=!EnabledSwitch.IsOn;
                 break;
             case TrayCommand.Startup:
-                RefreshStartupState();if(StartupSwitch.IsEnabled)StartupSwitch.IsOn=!StartupSwitch.IsOn;break;
+                await RefreshStartupStateAsync();if(StartupSwitch.IsEnabled)StartupSwitch.IsOn=!StartupSwitch.IsOn;break;
             case TrayCommand.Backup: ShowSettingsWindow();break;
             case TrayCommand.Restore: ShowSettingsWindow();break;
             case TrayCommand.Exit:
